@@ -54,6 +54,7 @@ async function bootstrap(): Promise<void> {
     );
   });
 
-  await app.listen(config.port);
+  const host = process.env.HOST || '0.0.0.0';
+  await app.listen(config.port, host);
 }
 void bootstrap();

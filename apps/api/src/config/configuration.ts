@@ -43,6 +43,8 @@ export interface OAuthProviderConfig {
 export interface OAuthConfig {
   successRedirect: string;
   failureRedirect: string;
+  mobileSuccessRedirect: string;
+  mobileFailureRedirect: string;
   google?: OAuthProviderConfig;
 }
 
@@ -92,6 +94,12 @@ export function loadConfiguration(): AppConfig {
           'http://localhost:3000/auth/callback',
         failureRedirect:
           process.env.OAUTH_FAILURE_REDIRECT || 'http://localhost:3000/sign-in',
+        mobileSuccessRedirect:
+          process.env.OAUTH_MOBILE_SUCCESS_REDIRECT ||
+          'travelcompanion://auth/callback',
+        mobileFailureRedirect:
+          process.env.OAUTH_MOBILE_FAILURE_REDIRECT ||
+          'travelcompanion://sign-in',
         google: loadOAuthProvider(
           'GOOGLE_CLIENT_ID',
           'GOOGLE_CLIENT_SECRET',

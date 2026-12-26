@@ -40,18 +40,27 @@ export class AuthController {
   ) {}
 
   private async redirectWithTokens(res: Response, req: Request): Promise<void> {
-    const { successRedirect, failureRedirect } = this.config.get('auth', {
+    const {
+      successRedirect,
+      failureRedirect,
+      mobileSuccessRedirect,
+      mobileFailureRedirect,
+    } = this.config.get('auth', {
       infer: true,
     }).oauth;
+    const isMobile = req.query.state === 'mobile';
+    const onSuccess = isMobile ? mobileSuccessRedirect : successRedirect;
+    const onFailure = isMobile ? mobileFailureRedirect : failureRedirect;
     const result = req.user as AuthResult | undefined;
     if (!result) {
-      res.redirect(failureRedirect);
+      res.redirect(onFailure);
       return;
     }
     // Issue a short-lived one-time code instead of putting tokens in the URL.
-    // The web /auth/callback page exchanges this code for tokens via GET /auth/exchange/:code.
+    // The web /auth/callback page (or mobile deep link handler) exchanges this
+    // code for tokens via GET /auth/exchange/:code.
     const code = await this.oauthCodes.issueCode(result.tokens);
-    res.redirect(`${successRedirect}?code=${encodeURIComponent(code)}`);
+    res.redirect(`${onSuccess}?code=${encodeURIComponent(code)}`);
   }
 
   @Get('exchange/:code')
@@ -114,7 +123,7 @@ export class AuthController {
 
   @Get('google/callback')
   @UseGuards(GoogleAuthGuard)
-  googleCallback(@Req() req: Request, @Res() res: Response): void {
-    this.redirectWithTokens(res, req);
+  googleCallback(@Req() req: Request, @Res() res: Response): Promise<void> {
+    return this.redirectWithTokens(res, req);
   }
 }
