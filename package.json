@@ -7,8 +7,13 @@
     "node": ">=20"
   },
   "scripts": {
+    "dev": "pnpm build:contracts && pnpm -r --parallel dev",
+    "dev:api": "pnpm --filter @travel-companion/api dev",
+    "dev:web": "pnpm --filter @travel-companion/web dev",
+    "dev:mobile": "pnpm --filter @travel-companion/mobile start",
     "build": "pnpm -r build",
     "build:contracts": "pnpm --filter @travel-companion/contracts build",
+    "prisma:db:push": "pnpm --filter @travel-companion/api prisma:db:push",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",

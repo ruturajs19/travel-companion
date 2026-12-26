@@ -1,8 +1,27 @@
+# Dependencies & package manager caches
 node_modules/
-dist/
-.next/
-.env
-.env.local
-.env.example
 .corepack-cache/
 .pnpm-store/
+
+# Build outputs & generated types
+dist/
+.next/
+.expo/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+expo-env.d.ts
+
+# Environment files
+.env
+.env.local
+.env*.local
+.env.example
+
+# OS & logs
+.DS_Store
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*

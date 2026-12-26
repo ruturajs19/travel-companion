@@ -4,7 +4,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AuthGuard } from '@nestjs/passport';
+import {
+  AuthGuard,
+  type AuthGuardAuthenticateOptions,
+} from '@nestjs/passport';
+import type { Request } from 'express';
 import { AppConfig } from '../config/configuration.js';
 
 @Injectable()
@@ -18,5 +22,15 @@ export class GoogleAuthGuard extends AuthGuard('google') {
       throw new NotFoundException('Google sign in is disabled.');
     }
     return super.canActivate(context);
+  }
+
+  override getAuthenticateOptions(
+    context: ExecutionContext,
+  ): AuthGuardAuthenticateOptions | undefined {
+    const req = context.switchToHttp().getRequest<Request>();
+    if (req.query.platform === 'mobile') {
+      return { state: 'mobile' };
+    }
+    return undefined;
   }
 }
