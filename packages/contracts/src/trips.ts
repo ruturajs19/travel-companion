@@ -24,6 +24,9 @@ export const itineraryDaySchema = z.object({
 })
 export type ItineraryDay = z.infer<typeof itineraryDaySchema>
 
+export const tripRoleSchema = z.enum(['OWNER', 'EDITOR', 'VIEWER'])
+export type TripRole = z.infer<typeof tripRoleSchema>
+
 export const tripSchema = z.object({
     id: z.string(),
     ownerId: z.string(),
@@ -35,6 +38,7 @@ export const tripSchema = z.object({
     interests: z.array(z.string()),
     visibility: visibilitySchema,
     sourceTripId: z.string().nullable(),
+    myRole: tripRoleSchema.optional(),
     days: z.array(itineraryDaySchema),
     createdAt: z.string(),
     updatedAt: z.string(),
@@ -73,6 +77,17 @@ export const generatedItinerarySchema = z.object({
     days: z.array(generatedDaySchema).min(1),
 })
 export type GeneratedItinerary = z.infer<typeof generatedItinerarySchema>
+
+export const updateTripRequestSchema = z.object({
+    title: z.string().min(1).max(200).optional(),
+    destination: z.string().min(2).max(200).optional(),
+    startDate: z.string().datetime().nullable().optional(),
+    endDate: z.string().datetime().nullable().optional(),
+    budgetLevel: budgetLevelSchema.nullable().optional(),
+    interests: z.array(z.string().min(1)).max(20).optional(),
+    visibility: visibilitySchema.optional(),
+})
+export type UpdateTripRequest = z.infer<typeof updateTripRequestSchema>
 
 export const tripSummarySchema = z.object({
     id: z.string(),

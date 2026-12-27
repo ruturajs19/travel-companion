@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
   UseFilters,
   UseGuards,
@@ -20,6 +21,8 @@ import {
   generateItineraryRequestSchema,
   type Trip,
   TripSummary,
+  type UpdateTripRequest,
+  updateTripRequestSchema,
 } from '@travel-companion/contracts';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe.js';
 
@@ -49,6 +52,16 @@ export class TripsController {
     @Param('id') id: string,
   ): Promise<Trip> {
     return this.tripsService.getTrip(user.id, id);
+  }
+
+  @Patch(':id')
+  update(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(updateTripRequestSchema))
+    body: UpdateTripRequest,
+  ): Promise<Trip> {
+    return this.tripsService.updateTrip(user.id, id, body);
   }
 
   @Post(':id/remix')

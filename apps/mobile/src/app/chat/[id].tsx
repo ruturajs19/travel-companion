@@ -119,9 +119,40 @@ export default function ChatRoomScreen(): React.ReactElement {
       socket = s;
       socketRef.current = s;
 
-      s.on('connect', () => {
-        s.emit(CHAT_EVENTS.JOIN_CONVERSATION, { conversationId: id });
-      });
+      const joinAndSync = () => {
+        s.emit(
+          CHAT_EVENTS.JOIN_CONVERSATION,
+          { conversationId: id },
+          (ack: SocketAck) => {
+            if (!ack?.ok) {
+              setTimeout(() => {
+                if (active && s.connected) {
+                  s.emit(CHAT_EVENTS.JOIN_CONVERSATION, { conversationId: id });
+                }
+              }, 500);
+            }
+          },
+        );
+        // Re-sync messages on reconnect so nothing sent while disconnected is missed.
+        chatApi
+          .listMessages(id, { limit: 50 })
+          .then((page) => {
+            if (!active) return;
+            setMessages((prev) => {
+              const byId = new Map(prev.map((m) => [m.id, m]));
+              for (const m of page.items) byId.set(m.id, m);
+              return Array.from(byId.values()).sort((a, b) =>
+                a.createdAt.localeCompare(b.createdAt),
+              );
+            });
+          })
+          .catch(() => undefined);
+      };
+
+      s.on('connect', joinAndSync);
+      if (s.connected) {
+        joinAndSync();
+      }
 
       s.on(CHAT_EVENTS.NEW_MESSAGE, (msg: Message) => {
         if (msg.conversationId !== id) return;
@@ -132,6 +163,20 @@ export default function ChatRoomScreen(): React.ReactElement {
           void markRead(msg.createdAt);
         }
       });
+
+      s.on(
+        CHAT_EVENTS.CONVERSATION_UPDATED,
+        (payload: { conversationId: string; lastMessage?: Message }) => {
+          if (payload.conversationId !== id || !payload.lastMessage) return;
+          const incoming = payload.lastMessage;
+          setMessages((prev) =>
+            prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming],
+          );
+          if (incoming.senderId !== user.id) {
+            void markRead(incoming.createdAt);
+          }
+        },
+      );
 
       s.on(CHAT_EVENTS.USER_TYPING, (event: TypingEventPayload) => {
         if (event.conversationId !== id || event.userId === user.id) return;

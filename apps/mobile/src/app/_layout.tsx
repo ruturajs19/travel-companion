@@ -12,6 +12,7 @@ import React, { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BrandColors, usePalette } from '@/constants/palette';
+import { ChatNotifier } from '@/components/chat/chat-notifier';
 import { AuthProvider, useAuth } from '@/context/auth-context';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -55,45 +56,48 @@ function RootNavigator(): React.ReactElement {
   }
 
   return (
-    <Stack
-      screenOptions={{
-        headerStyle: { backgroundColor: palette.card },
-        headerTintColor: palette.foreground,
-        headerShadowVisible: false,
-        contentStyle: { backgroundColor: palette.background },
-      }}
-    >
-      <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen
-        name="trips/new"
-        options={{
-          title: 'Plan a Trip',
-          presentation: 'modal',
+    <View style={styles.flex}>
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: palette.card },
+          headerTintColor: palette.foreground,
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: palette.background },
         }}
-      />
-      <Stack.Screen
-        name="trips/[id]"
-        options={{
-          title: 'Trip Itinerary',
-          headerBackTitle: 'Trips',
-        }}
-      />
-      <Stack.Screen
-        name="blog/[slug]"
-        options={{
-          title: 'Travel Story',
-          headerBackTitle: 'Discover',
-        }}
-      />
-      <Stack.Screen
-        name="chat/[id]"
-        options={{
-          title: 'Chat',
-          headerBackTitle: 'Chats',
-        }}
-      />
-    </Stack>
+      >
+        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="trips/new"
+          options={{
+            title: 'Plan a Trip',
+            presentation: 'modal',
+          }}
+        />
+        <Stack.Screen
+          name="trips/[id]"
+          options={{
+            title: 'Trip Itinerary',
+            headerBackTitle: 'Trips',
+          }}
+        />
+        <Stack.Screen
+          name="blog/[slug]"
+          options={{
+            title: 'Travel Story',
+            headerBackTitle: 'Discover',
+          }}
+        />
+        <Stack.Screen
+          name="chat/[id]"
+          options={{
+            title: 'Chat',
+            headerBackTitle: 'Chats',
+          }}
+        />
+      </Stack>
+      <ChatNotifier />
+    </View>
   );
 }
 
@@ -126,6 +130,9 @@ export default function RootLayout(): React.ReactElement {
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
   loading: {
     flex: 1,
     alignItems: 'center',

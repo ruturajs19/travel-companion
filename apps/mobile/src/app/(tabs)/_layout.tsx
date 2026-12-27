@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { usePalette } from '@/constants/palette';
 import { useAuth } from '@/context/auth-context';
 import { chatApi } from '@/lib/api';
+import { subscribeUnreadRefresh } from '@/lib/unread-events';
 
 export default function TabsLayout(): React.ReactElement {
   const palette = usePalette();
@@ -14,22 +15,20 @@ export default function TabsLayout(): React.ReactElement {
   useEffect(() => {
     if (!user) return;
     let active = true;
-    chatApi
-      .unreadCount()
-      .then((res) => {
-        if (active) setUnread(res.total);
-      })
-      .catch(() => undefined);
-    const interval = setInterval(() => {
+    const fetchUnread = () => {
       chatApi
         .unreadCount()
         .then((res) => {
           if (active) setUnread(res.total);
         })
         .catch(() => undefined);
-    }, 15_000);
+    };
+    fetchUnread();
+    const unsubscribe = subscribeUnreadRefresh(fetchUnread);
+    const interval = setInterval(fetchUnread, 15_000);
     return () => {
       active = false;
+      unsubscribe();
       clearInterval(interval);
     };
   }, [user]);

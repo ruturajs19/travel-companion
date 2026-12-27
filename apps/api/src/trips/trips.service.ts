@@ -8,9 +8,12 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { AiService } from '../ai/ai.service.js';
 import type {
   Trip,
+  TripRole,
   GenerateItineraryRequest,
   TripSummary,
+  UpdateTripRequest,
 } from '@travel-companion/contracts';
+import { assertOwnsTrip } from './trip-access.js';
 
 type TripWithGraph = Prisma.TripGetPayload<{
   include: {
@@ -25,7 +28,7 @@ export class TripsService {
     private readonly ai: AiService,
   ) {}
 
-  private toTrip(trip: TripWithGraph): Trip {
+  private toTrip(trip: TripWithGraph, myRole?: TripRole): Trip {
     return {
       id: trip.id,
       ownerId: trip.ownerId,
@@ -37,6 +40,7 @@ export class TripsService {
       interests: trip.interests,
       visibility: trip.visibility,
       sourceTripId: trip.sourceTripId,
+      ...(myRole ? { myRole } : {}),
       createdAt: trip.createdAt.toISOString(),
       updatedAt: trip.updatedAt.toISOString(),
       days: [...trip.days]
@@ -67,13 +71,16 @@ export class TripsService {
     ownerId: string,
     input: GenerateItineraryRequest,
   ): Promise<Trip> {
-    const generated = await this.ai.generateItinerary({
-      destination: input.destination,
-      durationDays: input.durationDays,
-      interests: input.interests,
-      budgetLevel: input.budgetLevel,
-      notes: input.notes,
-    });
+    const generated = await this.ai.generateItinerary(
+      {
+        destination: input.destination,
+        durationDays: input.durationDays,
+        interests: input.interests,
+        budgetLevel: input.budgetLevel,
+        notes: input.notes,
+      },
+      ownerId,
+    );
 
     const created = await this.prisma.trip.create({
       data: {
@@ -102,25 +109,79 @@ export class TripsService {
       include: { days: { include: { activities: true } } },
     });
 
-    return this.toTrip(created);
+    return this.toTrip(created, 'OWNER');
   }
 
   async getTrip(userId: string, tripId: string): Promise<Trip> {
     const trip = await this.prisma.trip.findUnique({
       where: { id: tripId },
-      include: { days: { include: { activities: true } } },
+      include: {
+        days: { include: { activities: true } },
+        collaborators: { where: { userId }, select: { role: true } },
+      },
     });
     if (!trip) throw new NotFoundException('Trip not found');
     const isOwner = trip.ownerId === userId;
-    if (!isOwner && trip.visibility === 'PRIVATE') {
+    const collabRole = trip.collaborators[0]?.role;
+    if (!isOwner && !collabRole && trip.visibility === 'PRIVATE') {
+      throw new NotFoundException('Trip not found');
+    }
+    const myRole: TripRole | undefined = isOwner
+      ? 'OWNER'
+      : collabRole === 'EDITOR'
+        ? 'EDITOR'
+        : collabRole === 'VIEWER'
+          ? 'VIEWER'
+          : undefined;
+    return this.toTrip(trip, myRole);
+  }
+
+  async getPublicTrip(tripId: string): Promise<Trip> {
+    const trip = await this.prisma.trip.findUnique({
+      where: { id: tripId },
+      include: { days: { include: { activities: true } } },
+    });
+    if (!trip || trip.visibility === 'PRIVATE') {
       throw new NotFoundException('Trip not found');
     }
     return this.toTrip(trip);
   }
 
-  async listMyTrips(ownerId: string): Promise<TripSummary[]> {
+  async updateTrip(
+    userId: string,
+    tripId: string,
+    input: UpdateTripRequest,
+  ): Promise<Trip> {
+    await assertOwnsTrip(this.prisma, userId, tripId);
+    const data: Prisma.TripUpdateInput = {};
+    if (input.title !== undefined) data.title = input.title;
+    if (input.destination !== undefined) data.destination = input.destination;
+    if (input.startDate !== undefined) {
+      data.startDate = input.startDate ? new Date(input.startDate) : null;
+    }
+    if (input.endDate !== undefined) {
+      data.endDate = input.endDate ? new Date(input.endDate) : null;
+    }
+    if (input.budgetLevel !== undefined) data.budgetLevel = input.budgetLevel;
+    if (input.interests !== undefined) data.interests = input.interests;
+    if (input.visibility !== undefined) data.visibility = input.visibility;
+
+    const updated = await this.prisma.trip.update({
+      where: { id: tripId },
+      data,
+      include: { days: { include: { activities: true } } },
+    });
+    return this.toTrip(updated, 'OWNER');
+  }
+
+  async listMyTrips(userId: string): Promise<TripSummary[]> {
     const trips = await this.prisma.trip.findMany({
-      where: { ownerId },
+      where: {
+        OR: [
+          { ownerId: userId },
+          { collaborators: { some: { userId } } },
+        ],
+      },
       orderBy: { updatedAt: 'desc' },
       include: { _count: { select: { days: true } } },
     });
@@ -139,12 +200,16 @@ export class TripsService {
   async remixTrip(userId: string, tripId: string): Promise<Trip> {
     const source = await this.prisma.trip.findUnique({
       where: { id: tripId },
-      include: { days: { include: { activities: true } } },
+      include: {
+        days: { include: { activities: true } },
+        collaborators: { where: { userId }, select: { role: true } },
+      },
     });
     if (!source) throw new NotFoundException('Trip not found');
 
     const isOwner = source.ownerId === userId;
-    if (!isOwner && source.visibility === 'PRIVATE') {
+    const isCollaborator = source.collaborators.length > 0;
+    if (!isOwner && !isCollaborator && source.visibility === 'PRIVATE') {
       throw new NotFoundException('Trip not found');
     }
 

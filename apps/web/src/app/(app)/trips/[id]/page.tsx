@@ -3,6 +3,7 @@ import { CollaboratorsPanel } from '@/components/trips/collaborators-panel';
 import { DeleteTripButton } from '@/components/trips/delete-trip-button';
 import ItineraryEditor from '@/components/trips/itinerary-editor';
 import { TripHeroBanner } from '@/components/trips/place-photo';
+import { TripSettingsPanel } from '@/components/trips/trip-settings-panel';
 import { getCurrentUser } from '@/lib/current-user';
 import { getTrip, listCollaborators } from '@/lib/trips';
 import { ArrowLeft, MessageCircle, NotebookPen } from 'lucide-react';
@@ -90,6 +91,16 @@ export default async function TripDetailPage({
       </div>
 
       <TripHeroBanner destination={trip.destination} title={trip.title} />
+
+      {isOwner ? (
+        <div className="mb-6">
+          <TripSettingsPanel trip={trip} />
+        </div>
+      ) : trip.myRole ? (
+        <div className="mb-4 inline-flex items-center rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">
+          Collaborator · {trip.myRole === 'EDITOR' ? 'Can edit' : 'View only'}
+        </div>
+      ) : null}
 
       <ItineraryEditor trip={trip} />
       {isOwner ? (

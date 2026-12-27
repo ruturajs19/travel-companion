@@ -2,6 +2,23 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { createHash } from 'node:crypto';
 
+function stableNormalize(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(stableNormalize);
+  }
+  if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(record).sort()) {
+      if (record[key] !== undefined) {
+        sorted[key] = stableNormalize(record[key]);
+      }
+    }
+    return sorted;
+  }
+  return value;
+}
+
 @Injectable()
 export class CacheService {
   private readonly logger = new Logger(CacheService.name);
@@ -9,17 +26,14 @@ export class CacheService {
   constructor(private readonly prisma: PrismaService) {}
 
   buildKey(operation: string, input: unknown): string {
-    const normalized = JSON.stringify(
-      input,
-      Object.keys(input as object).sort(),
-    );
+    const normalized = JSON.stringify(stableNormalize(input));
     return createHash('sha256')
       .update(`${operation}:${normalized}`)
       .digest('hex');
   }
 
   async get<T>(key: string): Promise<T | null> {
-    const row = await this.prisma.aiCache.findUnique({ where: { key: key } });
+    const row = await this.prisma.aiCache.findUnique({ where: { key } });
 
     if (!row) {
       return null;
@@ -48,6 +62,7 @@ export class CacheService {
     key: string,
     ttlSeconds: number,
     producer: () => Promise<T>,
+    shouldCache: (value: T) => boolean = () => true,
   ): Promise<T> {
     const cached = await this.get<T>(key);
     if (cached) {
@@ -55,7 +70,11 @@ export class CacheService {
       return cached;
     }
     const value = await producer();
-    await this.set(key, value, ttlSeconds);
+    if (shouldCache(value)) {
+      await this.set(key, value, ttlSeconds);
+    } else {
+      this.logger.debug(`Skipping AI cache write for fallback: ${key.slice(0, 12)}`);
+    }
     return value;
   }
 }

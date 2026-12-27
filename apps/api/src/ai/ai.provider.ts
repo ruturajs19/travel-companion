@@ -16,3 +16,20 @@ export interface AIProvider {
 }
 
 export const AI_PROVIDER = Symbol('AI_PROVIDER');
+export const AI_FALLBACK_SYMBOL = Symbol('AI_FALLBACK_SYMBOL');
+
+export function markAsFallback<T extends object>(value: T): T {
+  Object.defineProperty(value, AI_FALLBACK_SYMBOL, {
+    value: true,
+    enumerable: false,
+  });
+  return value;
+}
+
+export function isFallbackResult(value: unknown): boolean {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    Boolean((value as Record<PropertyKey, unknown>)[AI_FALLBACK_SYMBOL])
+  );
+}

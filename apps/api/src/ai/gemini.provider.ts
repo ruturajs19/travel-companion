@@ -1,5 +1,5 @@
 import { Logger, Injectable } from '@nestjs/common';
-import { AIProvider } from './ai.provider.js';
+import { AIProvider, markAsFallback } from './ai.provider.js';
 import {
   GeneratedDay,
   GeneratedItinerary,
@@ -107,7 +107,7 @@ export class GeminiProvider implements AIProvider {
       this.logger.error(
         `Gemini generateItinerary failed: ${error instanceof Error ? error.message : String(error)}. Falling back to rich generator.`,
       );
-      return generateRichMockItinerary(input);
+      return markAsFallback(generateRichMockItinerary(input));
     }
   }
   async refineItineraryPart(input: RefineRequest): Promise<GeneratedDay> {
@@ -119,7 +119,7 @@ export class GeminiProvider implements AIProvider {
       this.logger.error(
         `Gemini refineItineraryPart failed: ${error instanceof Error ? error.message : String(error)}. Returning default refined day.`,
       );
-      return {
+      return markAsFallback({
         dayNumber: input.dayNumber,
         summary: `Refined day ${input.dayNumber}: ${input.instruction}`,
         activities: [
@@ -145,7 +145,7 @@ export class GeminiProvider implements AIProvider {
             estimatedCost: 50,
           },
         ],
-      };
+      });
     }
   }
   async answer(input: GroundedQARequest): Promise<GroundedAnswer> {

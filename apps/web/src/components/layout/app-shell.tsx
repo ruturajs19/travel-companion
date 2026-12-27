@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { getUnreadCountAction } from '@/app/(app)/messages/actions';
+import { ChatNotifier } from '@/components/chat/chat-notifier';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -445,6 +446,7 @@ export function AppShell({
           {children}
         </main>
       </div>
+      <ChatNotifier user={user} />
     </div>
   );
 }

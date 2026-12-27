@@ -10,6 +10,8 @@ import {
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { RagService } from './rag.service.js';
 import { AiExceptionFilter } from '../ai/ai.exception.filter.js';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import {
   type GroundedAnswer,
   type GroundedQARequest,
@@ -26,9 +28,10 @@ export class AssistantController {
   @HttpCode(HttpStatus.OK)
   @UseFilters(AiExceptionFilter)
   ask(
+    @CurrentUser() user: AuthenticatedUser,
     @Body(new ZodValidationPipe(groundedQArequestSchema))
     body: GroundedQARequest,
   ): Promise<GroundedAnswer> {
-    return this.rag.answer(body);
+    return this.rag.answer(body, user.id);
   }
 }

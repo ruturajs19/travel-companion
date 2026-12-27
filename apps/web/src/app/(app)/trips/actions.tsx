@@ -2,10 +2,16 @@
 
 import { ApiError, ApiUnreachableError } from '@/lib/api-client';
 import { executeWithAuth } from '@/lib/session';
-import { deleteTripRequest, generateTripRequest } from '@/lib/trips-api';
+import {
+  deleteTripRequest,
+  generateTripRequest,
+  updateTripRequest,
+} from '@/lib/trips-api';
 import {
   budgetLevelSchema,
   generateItineraryRequestSchema,
+  updateTripRequestSchema,
+  visibilitySchema,
 } from '@travel-companion/contracts';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -83,6 +89,60 @@ export async function generateTripAction(
 
   revalidatePath('/trips');
   redirect(`/trips/${tripId}`);
+}
+
+export async function updateTripAction(
+  tripId: string,
+  _prev: { error?: string; success?: boolean },
+  formData: FormData,
+): Promise<{ error?: string; success?: boolean }> {
+  const title = ((formData.get('title') as string) || '').trim();
+  const startRaw = ((formData.get('startDate') as string) || '').trim();
+  const endRaw = ((formData.get('endDate') as string) || '').trim();
+  const visibilityRaw = (formData.get('visibility') as string) || '';
+  const budgetRaw = (formData.get('budgetLevel') as string) || '';
+
+  const startDate = startRaw ? new Date(`${startRaw}T00:00:00.000Z`).toISOString() : null;
+  const endDate = endRaw ? new Date(`${endRaw}T00:00:00.000Z`).toISOString() : null;
+
+  if (startDate && endDate && endDate < startDate) {
+    return { error: 'End date cannot be before start date.' };
+  }
+
+  const parsed = updateTripRequestSchema.safeParse({
+    title: title || undefined,
+    startDate,
+    endDate,
+    visibility: visibilitySchema.safeParse(visibilityRaw).success
+      ? visibilityRaw
+      : undefined,
+    budgetLevel: budgetRaw
+      ? budgetLevelSchema.safeParse(budgetRaw).success
+        ? budgetRaw
+        : undefined
+      : null,
+  });
+
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? 'Invalid trip settings.',
+    };
+  }
+
+  try {
+    await executeWithAuth((token) =>
+      updateTripRequest(token, tripId, parsed.data),
+    );
+  } catch (err) {
+    return {
+      error:
+        err instanceof Error ? err.message : 'Unable to update trip settings.',
+    };
+  }
+
+  revalidatePath(`/trips/${tripId}`);
+  revalidatePath('/trips');
+  return { success: true };
 }
 
 export async function deleteTripAction(formData: FormData): Promise<void> {
