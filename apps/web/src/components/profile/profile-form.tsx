@@ -61,6 +61,7 @@ export function ProfileForm({
         </label>
         <Input
           id="name"
+          name="name"
           type="text"
           defaultValue={profile.name ?? ''}
           autoComplete="name"

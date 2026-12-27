@@ -19,8 +19,11 @@ export class RagService {
     private readonly vectors: VectorService,
   ) {}
 
-  async answer(input: GroundedQARequest): Promise<GroundedAnswer> {
-    const [queryVector] = await this.ai.embed([input.question]);
+  async answer(
+    input: GroundedQARequest,
+    userId?: string,
+  ): Promise<GroundedAnswer> {
+    const [queryVector] = await this.ai.embed([input.question], userId);
 
     let relevant: VectorSearchResult[] = [];
     if (queryVector) {
@@ -33,7 +36,7 @@ export class RagService {
     }
 
     if (relevant.length === 0) {
-      const answer = await this.ai.generateAnswer(input.question, []);
+      const answer = await this.ai.generateAnswer(input.question, [], userId);
       return {
         answer: `${answer}\n\n(This answer isn't based on any traveler stories on TravelCompanion.)`,
         grounded: false,
@@ -42,7 +45,11 @@ export class RagService {
     }
 
     const contextChunks = relevant.map((h) => h.content);
-    const answer = await this.ai.generateAnswer(input.question, contextChunks);
+    const answer = await this.ai.generateAnswer(
+      input.question,
+      contextChunks,
+      userId,
+    );
     const sources = await this.buildSources(relevant);
 
     return {

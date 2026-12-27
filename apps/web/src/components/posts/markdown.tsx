@@ -1,7 +1,7 @@
 import React, { Fragment } from 'react';
 
 export function Markdown({ content }: { content: string }): React.ReactElement {
-  const blocks = content.replace(/\r\n/g, '\n').split('/\n{2,}/');
+  const blocks = content.replace(/\r\n/g, '\n').split(/\n{2,}/);
 
   return (
     <div className="flex flex-col gap-4 leading-relaxed">

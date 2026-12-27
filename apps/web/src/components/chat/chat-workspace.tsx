@@ -22,16 +22,25 @@ import {
 } from '@travel-companion/contracts';
 import {
   ArrowLeft,
+  Bell,
+  BellRing,
   CheckCheck,
   Loader2,
-  Map,
+  Map as MapIcon,
   MessageSquarePlus,
   Search,
   Send,
   Users,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { io, type Socket } from 'socket.io-client';
 
 function formatTime(iso: string | null): string {
@@ -72,6 +81,23 @@ function notifyUnreadChanged(conversations: ConversationSummary[]): void {
   }
 }
 
+function getNotificationPermissionSnapshot(): NotificationPermission | 'unsupported' {
+  if (typeof window === 'undefined' || typeof Notification === 'undefined') {
+    return 'unsupported';
+  }
+  return Notification.permission;
+}
+
+function getNotificationPermissionServerSnapshot(): 'unsupported' {
+  return 'unsupported';
+}
+
+function subscribeNotificationPermission(callback: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener('tc_notif_perm_changed', callback);
+  return () => window.removeEventListener('tc_notif_perm_changed', callback);
+}
+
 export function ChatWorkspace({
   currentUserId,
   initialConversations,
@@ -105,6 +131,21 @@ export function ChatWorkspace({
 
   // New DM modal state
   const [newDmOpen, setNewDmOpen] = useState(false);
+  const notifPermission = useSyncExternalStore(
+    subscribeNotificationPermission,
+    getNotificationPermissionSnapshot,
+    getNotificationPermissionServerSnapshot,
+  );
+
+  async function requestDesktopAlerts() {
+    if (typeof Notification === 'undefined') return;
+    try {
+      await Notification.requestPermission();
+      window.dispatchEvent(new Event('tc_notif_perm_changed'));
+    } catch {
+      // ignore
+    }
+  }
   const [userQuery, setUserQuery] = useState('');
   const [userResults, setUserResults] = useState<ChatUser[]>([]);
   const [searchingUsers, setSearchingUsers] = useState(false);
@@ -117,6 +158,14 @@ export function ChatWorkspace({
 
   useEffect(() => {
     activeIdRef.current = activeId;
+    if (typeof window !== 'undefined') {
+      window.__tcActiveChatId = activeId;
+    }
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.__tcActiveChatId = null;
+      }
+    };
   }, [activeId]);
 
   useEffect(() => {
@@ -171,19 +220,64 @@ export function ChatWorkspace({
         if (cancelled) return;
 
         socket = io(`${socketUrl}/chat`, {
-          auth: { token: accessToken },
+          auth: (cb) => {
+            // Fetch a fresh (auto-refreshed if expired) access token on every connect/reconnect.
+            fetch('/api/chat-token', { cache: 'no-store' })
+              .then((r) => (r.ok ? r.json() : null))
+              .then((data: { accessToken?: string } | null) => {
+                cb({ token: data?.accessToken ?? accessToken });
+              })
+              .catch(() => cb({ token: accessToken }));
+          },
           transports: ['websocket', 'polling'],
           reconnection: true,
         });
         socketRef.current = socket;
 
+        const joinActiveRoom = () => {
+          const convId = activeIdRef.current;
+          if (!convId || !socket?.connected) return;
+          socket.emit(
+            CHAT_EVENTS.JOIN_CONVERSATION,
+            { conversationId: convId },
+            (ack: SocketAck) => {
+              if (!ack?.ok) {
+                setTimeout(() => {
+                  if (activeIdRef.current === convId && socket?.connected) {
+                    socket.emit(CHAT_EVENTS.JOIN_CONVERSATION, {
+                      conversationId: convId,
+                    });
+                  }
+                }, 500);
+              }
+            },
+          );
+        };
+
         socket.on('connect', () => {
           setConnected(true);
-          if (activeIdRef.current) {
-            socket?.emit(CHAT_EVENTS.JOIN_CONVERSATION, {
-              conversationId: activeIdRef.current,
-            });
+          joinActiveRoom();
+          // Re-sync messages & sidebar after any reconnect so nothing is missed.
+          void refreshConversations();
+          const convId = activeIdRef.current;
+          if (convId) {
+            listMessagesAction(convId)
+              .then((res) => {
+                if (activeIdRef.current !== convId) return;
+                setMessages((prev) => {
+                  const byId = new Map(prev.map((m) => [m.id, m]));
+                  for (const m of res.items) byId.set(m.id, m);
+                  return Array.from(byId.values()).sort((a, b) =>
+                    a.createdAt.localeCompare(b.createdAt),
+                  );
+                });
+              })
+              .catch(() => undefined);
           }
+        });
+
+        socket.on('connect_error', () => {
+          setConnected(false);
         });
 
         socket.on('disconnect', () => {
@@ -210,6 +304,17 @@ export function ChatWorkspace({
             readByUserId?: string;
             lastReadAt?: string;
           }) => {
+            if (
+              payload.lastMessage &&
+              payload.conversationId === activeIdRef.current
+            ) {
+              const incoming = payload.lastMessage;
+              setMessages((msgPrev) =>
+                msgPrev.some((m) => m.id === incoming.id)
+                  ? msgPrev
+                  : [...msgPrev, incoming],
+              );
+            }
             setConversations((prev) => {
               const exists = prev.some((c) => c.id === payload.conversationId);
               if (!exists) {
@@ -219,14 +324,14 @@ export function ChatWorkspace({
               const updated = prev.map((c) => {
                 if (c.id !== payload.conversationId) return c;
                 if (payload.lastMessage) {
-                  const isOther =
-                    payload.lastMessage.senderId !== currentUserId;
+                  const incoming = payload.lastMessage;
+                  const isOther = incoming.senderId !== currentUserId;
                   const isOpen =
                     payload.conversationId === activeIdRef.current;
                   return {
                     ...c,
-                    lastMessage: payload.lastMessage,
-                    lastMessageAt: payload.lastMessage.createdAt,
+                    lastMessage: incoming,
+                    lastMessageAt: incoming.createdAt,
                     unreadCount: isOther && !isOpen ? c.unreadCount + 1 : 0,
                   };
                 }
@@ -517,15 +622,44 @@ export function ChatWorkspace({
             />
             <span className="text-sm font-semibold">Conversations</span>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-8 gap-1.5 px-2.5 text-xs"
-            onClick={() => setNewDmOpen(true)}
-          >
-            <MessageSquarePlus className="h-3.5 w-3.5" />
-            New DM
-          </Button>
+          <div className="flex items-center gap-1.5">
+            {notifPermission === 'default' || notifPermission === 'granted' ? (
+              <button
+                type="button"
+                onClick={() => void requestDesktopAlerts()}
+                title={
+                  notifPermission === 'granted'
+                    ? 'Desktop message alerts enabled'
+                    : 'Enable desktop message alerts'
+                }
+                aria-label={
+                  notifPermission === 'granted'
+                    ? 'Desktop message alerts enabled'
+                    : 'Enable desktop message alerts'
+                }
+                className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-border transition-colors hover:bg-muted ${
+                  notifPermission === 'granted'
+                    ? 'text-primary'
+                    : 'text-muted-foreground'
+                }`}
+              >
+                {notifPermission === 'granted' ? (
+                  <BellRing className="h-3.5 w-3.5" />
+                ) : (
+                  <Bell className="h-3.5 w-3.5" />
+                )}
+              </button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              className="h-8 gap-1.5 px-2.5 text-xs"
+              onClick={() => setNewDmOpen(true)}
+            >
+              <MessageSquarePlus className="h-3.5 w-3.5" />
+              New DM
+            </Button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto">
@@ -575,7 +709,7 @@ export function ChatWorkspace({
                     >
                       <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
                         {conv.type === 'TRIP' ? (
-                          <Map className="h-4 w-4" />
+                          <MapIcon className="h-4 w-4" />
                         ) : (
                           getAvatarLabel(title)
                         )}
@@ -647,7 +781,7 @@ export function ChatWorkspace({
                 </button>
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
                   {activeConversation.type === 'TRIP' ? (
-                    <Map className="h-4 w-4" />
+                    <MapIcon className="h-4 w-4" />
                   ) : (
                     getAvatarLabel(
                       getDisplayTitle(activeConversation, currentUserId),

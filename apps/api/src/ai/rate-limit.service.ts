@@ -6,47 +6,68 @@ export interface RateLimitConfig {
   perDay: number;
 }
 
-interface Window {
-  count: number;
-  resetAt: number;
-}
+const MINUTE_MS = 60_000;
+const DAY_MS = 86_400_000;
 
 @Injectable()
 export class RateLimitService {
   private readonly logger = new Logger(RateLimitService.name);
-  private minute: Window = { count: 0, resetAt: 0 };
-  private day: Window = { count: 0, resetAt: 0 };
+  private readonly hitsByKey = new Map<string, number[]>();
+
   constructor(private readonly config: RateLimitConfig) {}
 
-  private roll(window: Window, windowMs: number, now: number): Window {
-    if (now >= window.resetAt) {
-      return { count: 1, resetAt: now + windowMs };
+  private prune(key: string, now: number): number[] {
+    const existing = this.hitsByKey.get(key);
+    if (!existing) return [];
+    const cutoff = now - DAY_MS;
+    const recent = existing.filter((ts) => ts > cutoff);
+    if (recent.length === 0) {
+      this.hitsByKey.delete(key);
+    } else if (recent.length !== existing.length) {
+      this.hitsByKey.set(key, recent);
     }
-    return window;
+    return recent;
   }
 
-  consume(now: number = Date.now()) {
-    this.minute = this.roll(this.minute, 60_1000, now);
-    this.day = this.roll(this.day, 86_400_000, now);
+  consume(key = 'global', now: number = Date.now()): void {
+    const bucketKey = key.trim() || 'global';
+    const dayHits = this.prune(bucketKey, now);
+    const minuteCutoff = now - MINUTE_MS;
+    const minuteCount = dayHits.filter((ts) => ts > minuteCutoff).length;
 
-    if (this.minute.count >= this.config.perMinute) {
-      this.logger.warn('AI per-minute rate limit reached');
+    if (minuteCount >= this.config.perMinute) {
+      this.logger.warn(`AI per-minute rate limit reached for ${bucketKey}`);
       throw new AIQuotaExceededError(
         'AI request limit reached. Please try again in a minute',
       );
     }
-    if (this.day.count >= this.config.perDay) {
-      this.logger.warn('AI per-day rate limit reached');
+    if (dayHits.length >= this.config.perDay) {
+      this.logger.warn(`AI per-day rate limit reached for ${bucketKey}`);
       throw new AIQuotaExceededError(
         'AI request limit reached. Please try again tomorrow',
       );
     }
 
-    this.minute.count += 1;
-    this.day.count += 1;
+    dayHits.push(now);
+    this.hitsByKey.set(bucketKey, dayHits);
+
+    // Opportunistic cleanup to keep map bounded
+    if (this.hitsByKey.size > 10_000) {
+      for (const k of this.hitsByKey.keys()) {
+        this.prune(k, now);
+      }
+    }
   }
 
-  snapshot(): { minute: number; day: number } {
-    return { minute: this.minute.count, day: this.day.count };
+  snapshot(
+    key = 'global',
+    now: number = Date.now(),
+  ): { minute: number; day: number } {
+    const dayHits = this.prune(key, now);
+    const minuteCutoff = now - MINUTE_MS;
+    return {
+      minute: dayHits.filter((ts) => ts > minuteCutoff).length,
+      day: dayHits.length,
+    };
   }
 }

@@ -154,15 +154,18 @@ export class ItineraryService {
     if (!day) throw new NotFoundException('Day not found');
     await assertCanEditTrip(this.prisma, userId, day.tripId);
 
-    const refined = await this.ai.refineItineraryPart({
-      destination: day.trip.destination,
-      dayNumber: day.dayNumber,
-      currentActivities: day.activities.map((a) => ({
-        timeSlot: a.timeSlot,
-        title: a.title,
-      })),
-      instruction,
-    });
+    const refined = await this.ai.refineItineraryPart(
+      {
+        destination: day.trip.destination,
+        dayNumber: day.dayNumber,
+        currentActivities: day.activities.map((a) => ({
+          timeSlot: a.timeSlot,
+          title: a.title,
+        })),
+        instruction,
+      },
+      userId,
+    );
     await this.prisma.$transaction([
       this.prisma.activity.deleteMany({
         where: { dayId },

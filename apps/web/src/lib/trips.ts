@@ -4,7 +4,11 @@ import {
   TripCollaborator,
   TripSummary,
 } from '@travel-companion/contracts';
-import { listTripsRequest, getTripRequest } from './trips-api';
+import {
+  listTripsRequest,
+  getTripRequest,
+  getPublicTripRequest,
+} from './trips-api';
 import { listCollaboratorsRequest } from './collaborators-api';
 
 async function withAuth<T>(
@@ -31,7 +35,13 @@ export async function listCollaborators(
   }
 }
 
-export function getTrip(id: string): Promise<Trip | null> {
-  return withAuth((token) => getTripRequest(token, id));
+export async function getTrip(id: string): Promise<Trip | null> {
+  const authed = await withAuth((token) => getTripRequest(token, id));
+  if (authed) return authed;
+  try {
+    return await getPublicTripRequest(id);
+  } catch {
+    return null;
+  }
 }
 

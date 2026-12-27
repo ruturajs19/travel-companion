@@ -6,6 +6,7 @@ import {
   MessageBody,
   OnGatewayConnection,
   OnGatewayDisconnect,
+  OnGatewayInit,
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
@@ -39,7 +40,9 @@ interface SocketUserData {
     credentials: true,
   },
 })
-export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class ChatGateway
+  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
+{
   private readonly logger = new Logger(ChatGateway.name);
   private readonly onlineSockets = new Map<string, Set<string>>();
 
@@ -77,7 +80,19 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return `conv:${conversationId}`;
   }
 
-  async handleConnection(client: Socket): Promise<void> {
+  afterInit(server: Server): void {
+    // Authenticate in Socket.IO middleware so socket.data.user and user:<id>
+    // room are guaranteed to be ready BEFORE the client receives 'connect'
+    // and emits conversation:join / message:send.
+    server.use((socket: Socket, next: (err?: Error) => void) => {
+      void this.authenticateSocket(socket, next);
+    });
+  }
+
+  private async authenticateSocket(
+    client: Socket,
+    next: (err?: Error) => void,
+  ): Promise<void> {
     const origin = client.handshake.headers.origin;
     const allowedOrigins = this.config.get('corsOrigins', { infer: true });
     if (
@@ -86,13 +101,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       !allowedOrigins.includes(origin)
     ) {
       this.logger.warn(`Rejected chat socket from disallowed origin: ${origin}`);
-      client.disconnect(true);
+      next(new Error('Disallowed origin'));
       return;
     }
 
     const token = this.extractToken(client);
     if (!token) {
-      client.disconnect(true);
+      next(new Error('Unauthorized'));
       return;
     }
 
@@ -108,7 +123,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       });
 
       if (!user) {
-        client.disconnect(true);
+        next(new Error('Unauthorized'));
         return;
       }
 
@@ -118,20 +133,28 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         name: user.name,
       };
       client.data.user = socketUser;
-
       await client.join(this.userRoom(user.id));
-
-      const existing = this.onlineSockets.get(user.id);
-      const becameOnline = !existing || existing.size === 0;
-      const sockets = existing ?? new Set<string>();
-      sockets.add(client.id);
-      this.onlineSockets.set(user.id, sockets);
-
-      if (becameOnline) {
-        this.broadcastPresence({ userId: user.id, online: true });
-      }
+      next();
     } catch {
+      next(new Error('Unauthorized'));
+    }
+  }
+
+  handleConnection(client: Socket): void {
+    const user = client.data.user as SocketUserData | undefined;
+    if (!user) {
       client.disconnect(true);
+      return;
+    }
+
+    const existing = this.onlineSockets.get(user.id);
+    const becameOnline = !existing || existing.size === 0;
+    const sockets = existing ?? new Set<string>();
+    sockets.add(client.id);
+    this.onlineSockets.set(user.id, sockets);
+
+    if (becameOnline) {
+      this.broadcastPresence({ userId: user.id, online: true });
     }
   }
 
@@ -154,13 +177,16 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   async emitNewMessage(message: Message): Promise<void> {
-    this.server
-      .to(this.convRoom(message.conversationId))
-      .emit(CHAT_EVENTS.NEW_MESSAGE, message);
-
     const participantIds = await this.chat.getParticipantIds(
       message.conversationId,
     );
+    const rooms = [
+      this.convRoom(message.conversationId),
+      ...participantIds.map((id) => this.userRoom(id)),
+    ];
+    // Socket.IO automatically deduplicates sockets belonging to multiple rooms.
+    this.server.to(rooms).emit(CHAT_EVENTS.NEW_MESSAGE, message);
+
     for (const participantId of participantIds) {
       this.server
         .to(this.userRoom(participantId))
