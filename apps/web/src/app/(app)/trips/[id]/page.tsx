@@ -5,7 +5,7 @@ import ItineraryEditor from '@/components/trips/itinerary-editor';
 import { TripHeroBanner } from '@/components/trips/place-photo';
 import { getCurrentUser } from '@/lib/current-user';
 import { getTrip, listCollaborators } from '@/lib/trips';
-import { ArrowLeft, NotebookPen } from 'lucide-react';
+import { ArrowLeft, MessageCircle, NotebookPen } from 'lucide-react';
 import { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -58,7 +58,14 @@ export default async function TripDetailPage({
           Back to trips
         </Link>
         {isOwner ? (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/messages?tripId=${trip.id}`}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-border bg-background px-3 text-sm font-medium transition-colors hover:bg-muted"
+            >
+              <MessageCircle className="h-4 w-4 text-primary" aria-hidden="true" />
+              Trip Chat
+            </Link>
             <Link
               href={`/posts/new?linkedTripId=${trip.id}`}
               className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-border bg-background px-3 text-sm font-medium transition-colors hover:bg-muted"
@@ -69,7 +76,16 @@ export default async function TripDetailPage({
             <DeleteTripButton tripId={trip.id} />
           </div>
         ) : (
-          <RemixButton tripId={trip.id} />
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/messages?tripId=${trip.id}`}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-border bg-background px-3 text-sm font-medium transition-colors hover:bg-muted"
+            >
+              <MessageCircle className="h-4 w-4 text-primary" aria-hidden="true" />
+              Trip Chat
+            </Link>
+            <RemixButton tripId={trip.id} />
+          </div>
         )}
       </div>
 

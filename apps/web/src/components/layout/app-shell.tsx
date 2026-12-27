@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   Map,
   Menu,
+  MessageCircle,
   NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
@@ -19,6 +20,7 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { getUnreadCountAction } from '@/app/(app)/messages/actions';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -50,6 +52,7 @@ const sidebarLinks = [
   { href: '/trips', label: 'My Trips', icon: Map },
   { href: '/posts', label: 'My Blog', icon: NotebookPen },
   { href: '/discover', label: 'Discover', icon: Search },
+  { href: '/messages', label: 'Messages', icon: MessageCircle },
   { href: '/assistant', label: 'AI Assistant', icon: Bot },
   { href: '/profile', label: 'Profile', icon: User },
 ];
@@ -68,6 +71,33 @@ export function AppShell({
     getSidebarServerSnapshot,
   );
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+    let active = true;
+    getUnreadCountAction()
+      .then((count) => {
+        if (active) setUnreadCount(count);
+      })
+      .catch(() => undefined);
+
+    function onUnreadChanged(e: Event) {
+      const detail = (e as CustomEvent<{ total: number }>).detail;
+      if (typeof detail?.total === 'number') {
+        setUnreadCount(detail.total);
+      }
+    }
+    window.addEventListener('tc_chat_unread_changed', onUnreadChanged);
+    return () => {
+      active = false;
+      window.removeEventListener('tc_chat_unread_changed', onUnreadChanged);
+    };
+  }, [user, pathname]);
+
+  const badgeCount = user ? unreadCount : 0;
 
   // Keyboard shortcut (Ctrl+B or Cmd+B) to toggle sidebar
   useEffect(() => {
@@ -178,7 +208,12 @@ export function AppShell({
                     }`}
                   >
                     <link.icon className="h-4 w-4" aria-hidden="true" />
-                    <span>{link.label}</span>
+                    <span className="flex-1">{link.label}</span>
+                    {link.href === '/messages' && badgeCount > 0 ? (
+                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">
+                        {badgeCount > 99 ? '99+' : badgeCount}
+                      </span>
+                    ) : null}
                   </Link>
                 );
               })}
@@ -299,7 +334,14 @@ export function AppShell({
                   aria-hidden="true"
                 />
                 {!collapsed ? (
-                  <span className="truncate">{link.label}</span>
+                  <>
+                    <span className="flex-1 truncate">{link.label}</span>
+                    {link.href === '/messages' && badgeCount > 0 ? (
+                      <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">
+                        {badgeCount > 99 ? '99+' : badgeCount}
+                      </span>
+                    ) : null}
+                  </>
                 ) : null}
               </Link>
             );

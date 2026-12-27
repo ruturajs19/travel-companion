@@ -1,11 +1,38 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { usePalette } from '@/constants/palette';
+import { useAuth } from '@/context/auth-context';
+import { chatApi } from '@/lib/api';
 
 export default function TabsLayout(): React.ReactElement {
   const palette = usePalette();
+  const { user } = useAuth();
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    chatApi
+      .unreadCount()
+      .then((res) => {
+        if (active) setUnread(res.total);
+      })
+      .catch(() => undefined);
+    const interval = setInterval(() => {
+      chatApi
+        .unreadCount()
+        .then((res) => {
+          if (active) setUnread(res.total);
+        })
+        .catch(() => undefined);
+    }, 15_000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [user]);
 
   return (
     <Tabs
@@ -68,6 +95,21 @@ export default function TabsLayout(): React.ReactElement {
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
               name={focused ? 'compass' : 'compass-outline'}
+              size={size}
+              color={typeof color === 'string' ? color : undefined}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="messages"
+        options={{
+          title: 'Messages',
+          tabBarLabel: 'Chats',
+          tabBarBadge: user && unread > 0 ? (unread > 99 ? '99+' : unread) : undefined,
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? 'chatbubbles' : 'chatbubbles-outline'}
               size={size}
               color={typeof color === 'string' ? color : undefined}
             />

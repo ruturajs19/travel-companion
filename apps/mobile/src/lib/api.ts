@@ -1,16 +1,22 @@
 import type {
   ActivityInput,
   AuthTokens,
+  ChatUser,
+  ConversationSummary,
   DayInput,
   GenerateItineraryRequest,
   LikeStatus,
   LoginRequest,
+  Message,
+  PaginatedMessages,
   PaginatedPosts,
   Post,
   PostSummary,
+  ReadReceiptPayload,
   RegisterRequest,
   Trip,
   TripSummary,
+  UnreadCountResponse,
   UpdateActivityRequest,
   UpdateProfileRequest,
   UserProfile,
@@ -165,5 +171,62 @@ export const discoveryApi = {
 export const postsApi = {
   listMine(): Promise<PostSummary[]> {
     return apiFetch<PostSummary[]>('/posts/mine');
+  },
+};
+
+export const chatApi = {
+  listConversations(): Promise<ConversationSummary[]> {
+    return apiFetch<ConversationSummary[]>('/chat/conversations');
+  },
+  getConversation(id: string): Promise<ConversationSummary> {
+    return apiFetch<ConversationSummary>(`/chat/conversations/${id}`);
+  },
+  openDirect(targetUserId: string): Promise<ConversationSummary> {
+    return apiFetch<ConversationSummary>('/chat/conversations/direct', {
+      method: 'POST',
+      body: { targetUserId },
+    });
+  },
+  openTrip(tripId: string): Promise<ConversationSummary> {
+    return apiFetch<ConversationSummary>(`/chat/conversations/trip/${tripId}`, {
+      method: 'POST',
+    });
+  },
+  listMessages(
+    conversationId: string,
+    params?: { before?: string; limit?: number },
+  ): Promise<PaginatedMessages> {
+    const query = new URLSearchParams();
+    if (params?.before) query.set('before', params.before);
+    if (params?.limit) query.set('limit', String(params.limit));
+    const qs = query.toString();
+    return apiFetch<PaginatedMessages>(
+      `/chat/conversations/${conversationId}/messages${qs ? `?${qs}` : ''}`,
+    );
+  },
+  sendMessage(conversationId: string, body: string): Promise<Message> {
+    return apiFetch<Message>(`/chat/conversations/${conversationId}/messages`, {
+      method: 'POST',
+      body: { body },
+    });
+  },
+  markRead(
+    conversationId: string,
+    upToCreatedAt?: string,
+  ): Promise<ReadReceiptPayload> {
+    return apiFetch<ReadReceiptPayload>(
+      `/chat/conversations/${conversationId}/read`,
+      {
+        method: 'POST',
+        body: upToCreatedAt ? { upToCreatedAt } : {},
+      },
+    );
+  },
+  unreadCount(): Promise<UnreadCountResponse> {
+    return apiFetch<UnreadCountResponse>('/chat/unread-count');
+  },
+  searchUsers(q: string): Promise<ChatUser[]> {
+    const query = new URLSearchParams({ q });
+    return apiFetch<ChatUser[]>(`/chat/users?${query.toString()}`);
   },
 };

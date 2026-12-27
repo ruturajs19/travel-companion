@@ -86,6 +86,13 @@ function RootNavigator(): React.ReactElement {
           headerBackTitle: 'Discover',
         }}
       />
+      <Stack.Screen
+        name="chat/[id]"
+        options={{
+          title: 'Chat',
+          headerBackTitle: 'Chats',
+        }}
+      />
     </Stack>
   );
 }
