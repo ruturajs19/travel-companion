@@ -13,6 +13,7 @@ import { TripsModule } from './trips/trips.module.js';
 import { DiscoveryModule } from './discovery/discovery.module.js';
 import { AssistantModule } from './assistant/assistant.module.js';
 import { SocialModule } from './social/social.module.js';
+import { ChatModule } from './chat/chat.module.js';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { SocialModule } from './social/social.module.js';
     DiscoveryModule,
     AssistantModule,
     SocialModule,
+    ChatModule,
     HealthModule,
   ],
 })

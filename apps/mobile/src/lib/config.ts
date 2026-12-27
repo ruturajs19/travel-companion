@@ -17,5 +17,14 @@ export function getApiBaseUrl(): string {
   return 'http://localhost:3001/api/v1';
 }
 
+export function getSocketUrl(): string {
+  const apiUrl = getApiBaseUrl();
+  try {
+    return new URL(apiUrl).origin;
+  } catch {
+    return apiUrl.replace(/\/api\/v\d+\/?$/, '');
+  }
+}
+
 export const OAUTH_REDIRECT_SCHEME = 'travelcompanion';
 export const OAUTH_CALLBACK_URL = `${OAUTH_REDIRECT_SCHEME}://auth/callback`;

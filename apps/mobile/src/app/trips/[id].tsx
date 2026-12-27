@@ -5,7 +5,7 @@ import type {
   Trip,
 } from '@travel-companion/contracts';
 import { Image } from 'expo-image';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -23,7 +23,7 @@ import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/text-field';
 import { Radius, Spacing, usePalette } from '@/constants/palette';
 import { useAuth } from '@/context/auth-context';
-import { tripsApi } from '@/lib/api';
+import { chatApi, tripsApi } from '@/lib/api';
 import { getDestinationImage } from '@/lib/destination-photos';
 
 const TIME_SLOTS: TimeSlot[] = ['MORNING', 'AFTERNOON', 'EVENING'];
@@ -264,6 +264,22 @@ export default function TripDetailScreen(): React.ReactElement {
     );
   }
 
+  async function handleOpenTripChat() {
+    if (!trip) return;
+    setMutating(true);
+    try {
+      const conv = await chatApi.openTrip(trip.id);
+      router.push(`/chat/${conv.id}` as Href);
+    } catch (err) {
+      Alert.alert(
+        'Error',
+        err instanceof Error ? err.message : 'Unable to open trip chat.',
+      );
+    } finally {
+      setMutating(false);
+    }
+  }
+
   async function handleRemix() {
     if (!trip) return;
     setMutating(true);
@@ -352,6 +368,20 @@ export default function TripDetailScreen(): React.ReactElement {
 
         {/* Actions */}
         <View style={styles.actionBar}>
+          <Button
+            title="Trip Chat"
+            variant="outline"
+            size="sm"
+            loading={mutating}
+            icon={
+              <Ionicons
+                name="chatbubbles-outline"
+                size={16}
+                color={palette.primary}
+              />
+            }
+            onPress={() => void handleOpenTripChat()}
+          />
           {isOwner ? (
             <>
               <Button
@@ -830,8 +860,9 @@ const styles = StyleSheet.create({
   },
   actionBar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: Spacing.sm,
   },
   dayCard: {
     borderRadius: Radius.lg,
