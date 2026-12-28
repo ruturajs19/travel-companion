@@ -48,7 +48,7 @@ export default function SignUpScreen(): React.ReactElement {
       router.replace('/(tabs)');
     } catch (err) {
       setError(
-        err instanceof ApiError
+        err instanceof ApiError || err instanceof Error
           ? err.message
           : 'Unable to create account right now.',
       );

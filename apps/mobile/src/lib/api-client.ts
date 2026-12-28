@@ -93,11 +93,29 @@ export async function apiFetch<T>(
     }
   }
 
-  const response = await fetch(`${getApiBaseUrl()}${path}`, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  const url = `${getApiBaseUrl()}${path}`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12_000);
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === 'AbortError';
+    const detail = isAbort
+      ? 'Request timed out'
+      : err instanceof Error
+        ? err.message
+        : 'Network request failed';
+    throw new ApiError(0, `${detail} (${url})`);
+  } finally {
+    clearTimeout(timeout);
+  }
 
   if (response.status === 401 && auth && !skipRefresh && tokens?.refreshToken) {
     const refreshed = await performRefresh();
