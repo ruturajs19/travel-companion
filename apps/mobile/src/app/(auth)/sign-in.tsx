@@ -46,7 +46,7 @@ export default function SignInScreen(): React.ReactElement {
       router.replace('/(tabs)');
     } catch (err) {
       setError(
-        err instanceof ApiError
+        err instanceof ApiError || err instanceof Error
           ? err.message
           : 'Unable to sign in. Check your connection and API URL.',
       );
