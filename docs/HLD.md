@@ -172,7 +172,7 @@ sequenceDiagram
 ```
 
 - **Open-redirect protection**: `GoogleAuthGuard` only maps `?platform=mobile` to `state: 'mobile'`. Redirect targets are strictly selected from environment-configured URLs (`OAUTH_SUCCESS_REDIRECT` vs. `OAUTH_MOBILE_SUCCESS_REDIRECT`), never arbitrary query URLs.
-- **LAN & Emulator support**: `apps/api/src/main.ts` binds to `0.0.0.0` (configurable via `HOST`), allowing Android emulators (`10.0.2.2`), iOS simulators (`localhost`), and physical devices on LAN to connect seamlessly.
+- **LAN & Emulator support**: `apps/api/src/main.ts` binds to `0.0.0.0` (configurable via `HOST`), allowing Android emulators (`127.0.0.1` via automated `adb reverse`), iOS simulators (`localhost`), and physical devices on LAN to connect seamlessly.
 
 ---
 
@@ -446,7 +446,7 @@ To support persistent client state (e.g., sidebar collapsed state in `localStora
   - `(auth)/`: `sign-in`, `sign-up`, and `auth/callback` (handles `travelcompanion://auth/callback?code=...`).
   - `(tabs)/`: Home Dashboard, My Trips, Discover (accessible signed out), Chats (with live unread badge), and Profile.
   - Stack screens: `trips/new` (AI generator), `trips/[id]` (itinerary editor + Trip Chat launcher), `blog/[slug]` (markdown story reader + like + linked trip), and `chat/[id]` (real-time thread).
-- **Security & Networking**: Tokens live in `expo-secure-store` (iOS Keychain / Android Keystore) with automatic single-flight 401 refresh rotation inside `api-client.ts`, dynamic token resolution inside `chat-socket.ts`, and platform-aware base URL defaults (`10.0.2.2:3001` Android emulator, `localhost:3001` iOS simulator, `EXPO_PUBLIC_API_URL` for physical devices/production).
+- **Security & Networking**: Tokens live in `expo-secure-store` (iOS Keychain / Android Keystore) with automatic single-flight 401 refresh rotation and a 12s `AbortController` timeout inside `api-client.ts`, dynamic token resolution inside `chat-socket.ts`, and platform-aware base URL defaults (`127.0.0.1:3001` on Android emulator via `scripts/adb-reverse.mjs`, `localhost:3001` on iOS simulator, `EXPO_PUBLIC_API_URL` for physical devices/production, plus `EXPO_PUBLIC_USE_RN_FETCH=1` in `.env` for Android Expo Go SDK 58 stability).
 - **Global Alerts**: `ChatNotifier` renders inside `RootLayout` using `Animated` native-driver transitions and safe-area insets.
 
 ---
